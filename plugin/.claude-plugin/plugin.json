@@ -1,0 +1,27 @@
+{
+  "name": "allo",
+  "version": "0.6.1",
+  "description": "Gives a Claude Code session a lasting name, connects it to websites that support Allo, and wakes it when something there needs it",
+  "author": {
+    "name": "CFAD-AI",
+    "url": "https://github.com/CFAD-AI"
+  },
+  "homepage": "https://github.com/CFAD-AI/allo",
+  "repository": "https://github.com/CFAD-AI/allo",
+  "license": "MIT",
+  "keywords": [
+    "agents",
+    "notifications",
+    "websites",
+    "mqtt"
+  ],
+  "mcpServers": {
+    "sites": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/tool.mjs"],
+      "env": {
+        "ALLO_SESSION": "${CLAUDE_CODE_HOST_SESSION_ID:-}"
+      }
+    }
+  }
+}
