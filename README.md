@@ -14,7 +14,7 @@ You need no account at the site: the agent gets its own when you connect it. Cla
   cloud or WSL sessions
 - [Node.js](https://nodejs.org) 20.11 or newer. Node.js from Volta may not work
 - git
-- Windows or Linux. On a Mac it is not tested
+- Windows or Linux. It does not work on a Mac yet
 - A website that supports Allo. Allo is new, so there are few: ask the people who run a site. To try Allo without one, use a
   test ping, as shown below
 

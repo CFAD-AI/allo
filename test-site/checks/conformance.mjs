@@ -45,7 +45,10 @@ export function conformance({ url, help, only, name = 'the site standard, Append
     assert.equal(`${r.status} ${code ? r.code : ''}`, `${status} ${code ?? ''}`); return r.body
   }
   const malformed = r => assert.ok(r.status >= 400 && r.status < 500 && ![401, 403, 429].includes(r.status), String(r.status))
-  const same = (v, want) => assert.partialDeepStrictEqual(v, want)        // a site may add fields (4.2)
+  const wanted = (v, want) => !want || !v || typeof want !== 'object' || typeof v !== 'object' ? v
+    : Array.isArray(want) ? (Array.isArray(v) ? v.map((x, i) => wanted(x, want[i])) : v)
+    : Object.fromEntries(Object.keys(want).filter(k => k in v).map(k => [k, wanted(v[k], want[k])]))
+  const same = (v, want) => assert.deepStrictEqual(wanted(v, want), want)   // a site may add fields (4.2)
 
   // ---- what a router does
 

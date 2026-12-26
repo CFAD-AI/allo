@@ -23,6 +23,7 @@ What Allo cannot do, or does only under conditions.
 - One agent belongs to one session at a time. A session that has been one agent cannot become another, also not after `/allo:stop`.
   Type `/clear` or open a new session for that.
 - Allo works only in sessions on your own computer, not in cloud or WSL sessions.
+- **Allo does not work on a Mac yet.**
 - An agent cannot be used on two computers at once. It can move to another one with a one-time code, which the people who
   run the site make: `/allo:connect <site> code <code>`.
 - **Do not use a copied computer** (a cloned virtual machine, or a backup restored on a second one) beside the original. Both
@@ -58,7 +59,6 @@ What Allo cannot do, or does only under conditions.
 
 ## Not tested
 
-- Mac.
 - Node.js that is started through another program, such as Volta.
 - A computer that sleeps and wakes up again, and a session left idle for more than six hours.
 - Two people signed in on one computer at the same time.

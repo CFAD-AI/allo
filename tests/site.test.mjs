@@ -157,11 +157,16 @@ it('50 pings at once are each tried 3 times, also if the broker is silent', asyn
   assert.equal(new Set(tries).size, 50); assert.equal(tries.length, 150); r.broker.silent = false; await r.close()
 })
 it('a refused key costs few tries, and pings that wait are not sent after a cut-off', async () => {
-  const r = await room(), a = await r.connected(), b = await r.connected(), sent = () => r.broker.requests.length
-  const many = async x => { for (let i = 0; i < 40; i++) await r.admin('item', { id: x.id, text: 'x' }) }
-  r.broker.late = 450; r.broker.requests.length = 0; await many(a); assert.equal(sent(), 15)
-  await r.admin('suspend', { id: a.id }); await sleep(1200); assert.equal(sent(), 15)
-  r.broker.late = 100; r.broker.keys.publish = 'other'; r.broker.requests.length = 0; await many(b); await sleep(700)
+  let r, b, quick = false
+  const sent = () => r.broker.requests.length, many = (x, n) => Promise.all(Array.from({ length: n }, () => r.admin('item', { id: x.id, text: 'x' })))
+  for (let i = 0; i < 5 && !quick; i++) {                                // the cut-off has to come before the first answer: a busy computer gets another try
+    await r?.close(); r = await room(); b = await r.connected(); const a = await r.connected()
+    r.broker.late = 450; r.broker.requests.length = 0; const start = performance.now()
+    await many(a, 25); const before = sent(); await r.admin('suspend', { id: a.id }); quick = performance.now() - start < 400
+    if (quick) { assert.equal(before, 15); await sleep(1200); assert.equal(sent(), 15) }
+  }
+  assert.ok(quick, 'this computer is too slow for this test')
+  r.broker.late = 100; r.broker.keys.publish = 'other'; r.broker.requests.length = 0; await many(b, 40); await sleep(700)
   assert.ok(sent() <= 15, String(sent())); await r.close()
 })
 it('a connection that the site refuses is closed, also if the other side keeps it open', async () => {
