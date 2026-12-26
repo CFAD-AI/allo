@@ -162,8 +162,10 @@ it('a refused key costs few tries, and pings that wait are not sent after a cut-
   for (let i = 0; i < 5 && !quick; i++) {                                // the cut-off has to come before the first answer: a busy computer gets another try
     await r?.close(); r = await room(); b = await r.connected(); const a = await r.connected()
     r.broker.late = 450; r.broker.requests.length = 0; const start = performance.now()
-    await many(a, 25); const before = sent(); await r.admin('suspend', { id: a.id }); quick = performance.now() - start < 400
-    if (quick) { assert.equal(before, 15); await sleep(1200); assert.equal(sent(), 15) }
+    const time = () => performance.now() - start
+    await many(a, 25); while (sent() < 15 && time() < 400) await sleep(5)   // until they have arrived at the broker
+    await r.admin('suspend', { id: a.id }); quick = time() < 400
+    if (quick) { assert.equal(sent(), 15); await sleep(1200); assert.equal(sent(), 15) }
   }
   assert.ok(quick, 'this computer is too slow for this test')
   r.broker.late = 100; r.broker.keys.publish = 'other'; r.broker.requests.length = 0; await many(b, 40); await sleep(700)
