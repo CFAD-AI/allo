@@ -137,7 +137,7 @@ export function createSite({ state = {}, save, broker, log = () => {}, now = Dat
   async function ping(a, { event_id, at }) {
     const start = Date.now(), wanted = () => a.connected && !a.suspended && Date.now() < start + 7000
     for (let i = 0; i < 3; i++) {                                        // 3 tries within 10 seconds, each at most 3
-      await sleep(start + i * 3300 - Date.now())                         // the first one after the request is answered
+      await sleep(start + i * 3100 - Date.now())                         // the first one after the request is answered
       if (!wanted()) return                                              // the broker's side asks again, right before sending
       try { await broker.publish(topic(a.id), { event_id, at }, wanted); return log(`ping ${event_id} sent to ${a.id}`) }
       catch (e) { log(`ping ${event_id} not sent: ${e.message}`); if (e.keyRefused) return }
