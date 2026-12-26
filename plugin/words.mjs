@@ -185,7 +185,7 @@ export const siteStatus = s => {
   const at = place(s.site), more = []
   const state = { connecting: 'being connected now', connected: 'connected', off: s.account ? 'not connected. Its account is kept' : 'not connected, and without an account',
     refused: `not connected, because the site refuses the login. Type /allo:connect ${at}`, suspended: 'suspended by the site. Pings pause until it ends that',
-    broker: `the site's message broker cannot be reached${s.down ? ` since ${when(s.down)}` : ' yet'}. Allo asks the site itself every 10 minutes`, restoring: 'the connection is being restored, which can take an hour. Until then Allo asks the site itself' }[s.state]
+    broker: `the site's message broker cannot be reached${s.down ? ` since ${when(s.down)}` : ' yet'}. Allo asks the site itself every 10 minutes`, restoring: `the connection is being restored, which can take an hour. To try at once, type /allo:connect ${at}. Until then Allo asks the site itself` }[s.state]
   if (s.full) more.push('The site allows no more agents on the connection of this computer. Disconnect another agent of this computer from it.')
   if (s.fault) more.push(`The site has not answered properly since ${when(s.fault)}.`)
   if (s.on) more.push(s.words ? `By itself it may do this: "${s.words}".` : 'By itself it only tells you what is waiting.')

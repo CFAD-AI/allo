@@ -3,6 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { D, Small, H, M, S, cid, refuse, settle, url } from './small-world.mjs'
+import { siteStatus } from '../plugin/words.mjs'
 
 const no = refuse(401, 'login_not_valid'), wait = s => [429, { error: { code: 'slow_down' } }, s]
 const connected = async (...titles) => { const w = new Small(titles); for (const t of titles) assert.ok((await w.connect(t)).connected); await w.clock.run(H + M); return w }
@@ -119,6 +120,13 @@ test('a code that was used and is refused now: the new recovery code follows, an
 test('a restart in the middle of restoring does not repeat it within the hour (12.3)', async () => {
   let w = await connected('a'); w.site.newest = () => [200, { newest: null, client_id: null }]; w.site.access = () => new Promise(() => {}); await w.clock.run(2 * H); const n = w.count('access'); assert.equal(n, 2)
   let more = 0; for (let i = 0; i < 4; i++) { w = w.restart(); await w.clock.run(20 * S); more += w.count('access') } assert.equal(more, 0); await w.clock.run(H); assert.equal(w.count('access'), 1)
+})
+test('within the hour of a try that failed, also after a restart, the status names the command that restores the connection at once (12.3)', async () => {
+  let w = await connected('a'); const says = () => siteStatus(w.sites.status(w.agent('a'))[0])
+  w.site.newest = () => [200, { newest: null, client_id: null }]; w.site.access = () => [500, {}]; await w.clock.run(2 * H)
+  w = w.restart(); Object.assign(w.site, w.usual); await w.clock.run(20 * S); assert.equal(w.count('access'), 0)   // the site is in order again
+  assert.match(says(), /can take an hour\. To try at once, type \/allo:connect site\.example\.com\. Until then/)
+  assert.ok((await w.connect('a', {}, 20 * S)).connected); assert.match(says(), /: connected\. /)
 })
 test('a new login ends the connection at the site: if the rest fails, it is restored soon, and the user is told the truth (6.2, 8)', async () => {
   const w = await connected('a'), ok = w.site.access; w.site.access = () => [503, { error: { code: 'pings_unavailable' } }]

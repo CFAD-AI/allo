@@ -5,7 +5,7 @@ import path from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import { windows } from './program.mjs'
 
-export const VERSION = '0.6.1'
+export const VERSION = '0.6.2'
 const env = process.env, own = env.ALLO_HOME
 // Not in AppData on Windows: the Claude app gets a private copy of that folder, which no other program sees.
 export const dataDir = own ?? (windows ? path.join(os.homedir(), '.allo') : path.join(env.XDG_DATA_HOME ?? path.join(os.homedir(), '.local/share'), 'allo'))
