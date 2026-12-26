@@ -8,7 +8,7 @@ const TIME = 3000, PAUSE = 10 * 60_000                                   // for 
 const AT_ONCE = 15, HALF_A_SECOND = 500                                  // fewer than the wrong keys for which the broker blocks an address
 const LONGEST = 4_000_000                                                // of an answer, in characters
 
-export function createBroker(settings, { log = () => {}, ca } = {}) {
+export function createBroker(settings, { log = () => {}, ca, patience = HALF_A_SECOND } = {}) {
   const { api, account, host, port = 8883, publish_key, credentials_key } = settings ?? {}
   const ready = !!(api && account && host && publish_key && credentials_key)
   if (ready && !/^https:\/\/[^/]+$/.test(api)) throw new Error('broker.api must be https:// and a host name, without anything after it.')
@@ -42,7 +42,7 @@ export function createBroker(settings, { log = () => {}, ca } = {}) {
     if (!ready) throw unavailable('The site has no broker yet.')
     const refused = () => Object.assign(unavailable(`The broker refuses the site's key for ${which}.`), { keyRefused: true })
     const noAnswer = why => Object.assign(unavailable(`The broker does not answer (${why}).`), { noAnswer: true })
-    if (running >= AT_ONCE && silent < Date.now() - 2 * TIME) await new Promise(r => { waiting.push(r); setTimeout(r, HALF_A_SECOND) })
+    if (running >= AT_ONCE && silent < Date.now() - 2 * TIME) await new Promise(r => { waiting.push(r); setTimeout(r, patience) })
     if (!wanted()) throw unavailable('It is too late, or not wanted any more.')
     if (pause[which] > Date.now()) throw refused()
     let status, answer

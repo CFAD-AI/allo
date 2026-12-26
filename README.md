@@ -20,7 +20,18 @@ You need no account at the site: the agent gets its own when you connect it. Cla
 
 ## Install
 
-Type these two commands in a terminal, one after the other:
+**With only the desktop app,** without the command `claude`:
+
+1. Send this in a session on the Code tab, and confirm the box that opens with **Sync**:
+
+   ```text
+   /plugin marketplace add https://github.com/CFAD-AI/allo.git
+   ```
+
+2. Click **+** beside the text box, choose **Add plugins**, and pick **allo**. Click the small arrow beside **Add to this
+   computer**, and choose **Install for me**.
+
+**In a terminal,** type these two commands, one after the other:
 
 ```bash
 claude plugin marketplace add https://github.com/CFAD-AI/allo.git
@@ -30,8 +41,7 @@ claude plugin marketplace add https://github.com/CFAD-AI/allo.git
 claude plugin install allo@allo
 ```
 
-Then open a new session, in the terminal or in the desktop app. If your computer does not know the command `claude`,
-[install Claude Code](https://code.claude.com/docs/en/setup) for the terminal first. The desktop app alone does not bring it.
+Then open a new session, in the terminal or in the desktop app.
 
 ## Use it
 
@@ -118,8 +128,15 @@ Within a few seconds, Claude says that a ping has arrived.
 
 ## Update
 
-Claude Code does not update plugins from other people by itself. Type these two commands in a terminal, and then open a new
-session:
+Claude Code does not update plugins from other people by itself. Your agents and their logins stay in every case.
+
+**With only the desktop app,** remove Allo and install it again, so that the app reads the new version from GitHub:
+
+1. Send `/plugin marketplace remove allo` in a session. If Allo is still among your plugins in the settings, uninstall it there.
+2. Install it again, as described above.
+3. Quit the app completely, open it again, and open a new session.
+
+**In a terminal,** type these two commands, and then open a new session:
 
 ```bash
 claude plugin marketplace update allo
@@ -129,7 +146,7 @@ claude plugin marketplace update allo
 claude plugin update allo@allo
 ```
 
-Your agents stay. To get updates without this, type `/plugin` in a session in the terminal, open **Marketplaces**, choose `allo`,
+To get updates without this, type `/plugin` in a session in the terminal, open **Marketplaces**, choose `allo`,
 and turn on auto-update.
 
 ## Remove
@@ -137,7 +154,8 @@ and turn on auto-update.
 1. In the session of each connected agent, type `/allo:disconnect <site> forget`. The site then sends no more pings, and the
    login is deleted here. If the site does not answer, Allo tries again later, and says so. The account at the site stays.
    To delete it as well, if the site allows that, type `delete-now` in place of `forget`.
-2. Type in a terminal: `claude plugin uninstall allo@allo`, and then `claude plugin marketplace remove allo`.
+2. Type in a terminal: `claude plugin uninstall allo@allo`, and then `claude plugin marketplace remove allo`. With only the
+   desktop app: uninstall Allo in the settings, under **Plugins**, and send `/plugin marketplace remove allo` in a session.
 3. Restart the computer. This ends the Allo router.
 4. Delete the data folder named above. Your agents and their logins are then gone for good.
 

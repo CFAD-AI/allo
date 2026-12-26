@@ -11,7 +11,7 @@ export const ca = cert
 export async function standIn({ account = 'test-site', room = 100 } = {}) {
   const credentials = new Map(), sessions = new Map(), online = new Map(), open = new Set()
   const keys = { publish: 'mqp_test_publish', credentials: 'mqk_test_credentials' }
-  const b = { credentials, sessions, online, keys, refuse: {}, silent: false, requests: [], published: [], retained: new Map(), room, late: 0, before() {} }   // before: a test may do something at a request. refuse: a status for a key, as { publish: 429 }
+  const b = { credentials, sessions, online, keys, refuse: {}, silent: false, requests: [], published: [], retained: new Map(), room, late: 0, held: null, before() {} }   // before: a test may do something at a request. refuse: a status for a key, as { publish: 429 }
   const allowed = (c, topic) => c.subscribe.includes(topic)
   const fits = (pattern, topic) => pattern === topic || pattern === '#' || (pattern.endsWith('/#') && topic.startsWith(pattern.slice(0, -1)))
   const goodPattern = t => typeof t === 'string' && t.length > 0 && t.split('/').every((x, i, all) => !/[#+]/.test(x) || x === '+' || (x === '#' && i === all.length - 1))
@@ -26,6 +26,7 @@ export async function standIn({ account = 'test-site', room = 100 } = {}) {
     for (const x of sessions.values()) if (x.topics.has(topic)) deliver(x, topic, payload, qos)
   }
 
+  b.hold = () => { let go; b.held = new Promise(r => { go = r }); return () => { b.held = null; go() } }
   b.say = (m, retained = false) => { if (!retained) return send(m); for (const x of sessions.values()) if (x.topics.has(m.topic)) online.get(x.client)?.write(packet(TYPE.publish, 1, str(m.topic), Buffer.from(m.payload))) }   // a test publishes something itself
 
   // ---- MQTT
@@ -94,6 +95,7 @@ export async function standIn({ account = 'test-site', room = 100 } = {}) {
     b.requests.push({ method: req.method, at, body, key }); b.before(req.method, at, body)
     if (b.silent) return                                                 // takes the request, and never answers
     if (b.late) await new Promise(r => setTimeout(r, b.late))
+    await b.held                                                         // set by b.hold(): no answer before the test lets it go
     const answer = (status, v) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(v)) }
     const error = (status, code) => answer(status, { error: code, message: code })
     const asked = `${req.method} ${at.replace(/^credentials\/.*/, 'credentials/*')}`, publish = key === keys.publish

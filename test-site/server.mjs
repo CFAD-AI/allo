@@ -72,7 +72,7 @@ function reply(res, status, body, more) {
   res.end(data)
 }
 
-export async function startSite({ home = HOME, say = console.log, now, limits, ca, settings: given } = {}) {
+export async function startSite({ home = HOME, say = console.log, now, limits, ca, patience, settings: given } = {}) {
   fs.mkdirSync(home, { recursive: true, mode: 0o700 })
   const file = n => path.join(home, n), secretly = { mode: 0o600 }
   if (!given && !fs.existsSync(file('settings.json'))) {
@@ -129,7 +129,7 @@ export async function startSite({ home = HOME, say = console.log, now, limits, c
   // A new key at every start, and only now that the port is ours: whoever took the port before cannot have caught it.
   const adminKey = randomBytes(32).toString('hex')
   fs.writeFileSync(file('admin.key'), adminKey, secretly)
-  const broker = createBroker(settings.broker, { log, ca })
+  const broker = createBroker(settings.broker, { log, ca, patience })
   const stateFile = file('state.json')
   site = createSite({ state: fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : {}, save, broker, log, now, limits })
   table = addresses(site, broker)

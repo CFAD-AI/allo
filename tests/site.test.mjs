@@ -157,17 +157,10 @@ it('50 pings at once are each tried 3 times, also if the broker is silent', asyn
   assert.equal(new Set(tries).size, 50); assert.equal(tries.length, 150); r.broker.silent = false; await r.close()
 })
 it('a refused key costs few tries, and pings that wait are not sent after a cut-off', async () => {
-  let r, b, quick = false
-  const sent = () => r.broker.requests.length, many = (x, n) => Promise.all(Array.from({ length: n }, () => r.admin('item', { id: x.id, text: 'x' })))
-  for (let i = 0; i < 5 && !quick; i++) {                                // the cut-off has to come before the first answer: a busy computer gets another try
-    await r?.close(); r = await room(); b = await r.connected(); const a = await r.connected()
-    r.broker.late = 450; r.broker.requests.length = 0; const start = performance.now()
-    const time = () => performance.now() - start
-    await many(a, 25); while (sent() < 15 && time() < 400) await sleep(5)   // until they have arrived at the broker
-    await r.admin('suspend', { id: a.id }); quick = time() < 400
-    if (quick) { assert.equal(sent(), 15); await sleep(1200); assert.equal(sent(), 15) }
-  }
-  assert.ok(quick, 'this computer is too slow for this test')
+  const r = await room({ patience: 2800 }), a = await r.connected(), b = await r.connected(), sent = () => r.broker.requests.length
+  const many = (x, n) => Promise.all(Array.from({ length: n }, () => r.admin('item', { id: x.id, text: 'x' })))
+  r.broker.requests.length = 0; const go = r.broker.hold(); await many(a, 25); while (sent() < 15) await sleep(5)   // 15 are at the broker, 10 wait
+  await r.admin('suspend', { id: a.id }); assert.equal(sent(), 15); go(); await sleep(1200); assert.equal(sent(), 15)
   r.broker.late = 100; r.broker.keys.publish = 'other'; r.broker.requests.length = 0; await many(b, 40); await sleep(700)
   assert.ok(sent() <= 15, String(sent())); await r.close()
 })
@@ -184,14 +177,17 @@ it('the guide says the five points of the standard', async () => {
   for (const words of [/already have an account/, /router[^]*adds the login/, /do not look for it/, /Do not ask for changes at regular intervals/, /Read your inbox with[^]*mark it as read/, /not permission from your user/, /Names are not unique\. Only the account ID/]) assert.match(text, words)
 })
 it('an agent cannot fill the queue: a third request at the same moment gets 429', async () => {
-  const r = await room(), a = await r.connected(); r.broker.late = 200
-  const all = (await Promise.all(Array.from({ length: 30 }, () => r.ask('POST', '/v1/ping/test', a.login, {})))).map(x => x.status)
+  const r = await room(), a = await r.connected(), go = r.broker.hold(); let refused = 0
+  const asked = Array.from({ length: 30 }, () => r.ask('POST', '/v1/ping/test', a.login, {}).then(x => { if (x.status === 429) refused++; return x.status }))
+  for (const end = Date.now() + 2500; refused <= 20 && Date.now() < end;) await sleep(5)
+  go(); const all = await Promise.all(asked)
   assert.ok(all.filter(x => x === 202).length >= 2); assert.ok(all.filter(x => x === 429).length > 20); await r.close()
 })
 it('during a comparison, access and tests are refused', async () => {
-  const r = await room(), a = await r.connected(), b = await r.agent(); r.broker.late = 300; const running = r.admin('compare', {}); await sleep(100)
+  const r = await room(), a = await r.connected(), b = await r.agent(), go = r.broker.hold(); r.broker.requests.length = 0
+  const running = r.admin('compare', {}); while (!r.broker.requests.length) await sleep(5)
   assert.equal((await r.access(b, a)).code, 'pings_unavailable'); assert.equal((await r.ask('POST', '/v1/ping/test', a.login, {})).code, 'pings_unavailable')
-  assert.equal((await running).status, 200); assert.equal((await r.access(b, a)).status, 200); await r.close()
+  go(); assert.equal((await running).status, 200); assert.equal((await r.access(b, a)).status, 200); await r.close()
 })
 it('while the broker is silent, nobody waits long, however many ask', async () => {
   const r = await room(), agents = []; for (let i = 0; i < 12; i++) agents.push(await r.agent())

@@ -1,9 +1,9 @@
 {
   "name": "allo",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "Gives a Claude Code session a lasting name, connects it to websites that support Allo, and wakes it when something there needs it",
   "author": {
-    "name": "CFAD-AI",
+    "name": "CFAD.AI",
     "url": "https://github.com/CFAD-AI"
   },
   "homepage": "https://github.com/CFAD-AI/allo",
