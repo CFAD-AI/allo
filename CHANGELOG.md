@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.4
+
+- New command `/allo:update`: Allo fetches its own newest version. It also works where only the desktop app is installed,
+  which has no button for this.
+
 ## 0.6.3
 
 - The list of plugins names the developer too.

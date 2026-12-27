@@ -233,3 +233,32 @@ test('a claude started by an agent, or a one-shot run, leaves the session alone'
   const once = new Session(d); once.env = { CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }
   assert.equal((await once.start()).text, ''); await once.quiet()
 })
+
+test('/allo:update lets Claude Code fetch the newest version, and says what happened', async () => {
+  // Plays Claude Code: like the real one, it learns of a new version only when its marketplace is refreshed.
+  const d = folder('upd'), state = path.join(d, 'state.json'), claude = path.join(d, 'claude.mjs'), id = 'allo@market'
+  fs.writeFileSync(claude, `import fs from 'node:fs'
+const s = JSON.parse(fs.readFileSync(process.env.ALLO_FAKE, 'utf8')), a = process.argv.slice(2).join(' ')
+s.calls.push(a)
+if (a === 'plugin list --json') console.log(s.fail === 'list' ? 'no list' : JSON.stringify(s.installed))
+else if (a.startsWith('plugin marketplace update ')) { if (s.fail === 'market') { console.error('fatal: the repository does not answer'); process.exitCode = 1 } else s.seen = s.newest }
+else if (a.startsWith('plugin update ')) for (const p of s.installed) if (a === 'plugin update ' + p.id + ' --scope ' + p.scope) p.version = s.seen ?? p.version
+fs.writeFileSync(process.env.ALLO_FAKE, JSON.stringify(s))
+`)
+  const set = more => fs.writeFileSync(state, JSON.stringify({ calls: [], installed: [{ id, version: '1.0.0', scope: 'user' }, { id: 'other@market', version: '3.0.0', scope: 'user' }], newest: '1.1.0', ...more }))
+  const calls = () => JSON.parse(fs.readFileSync(state, 'utf8')).calls
+  const s = new Session(d); s.env = { ALLO_CLAUDE: claude, ALLO_FAKE: state }; await s.start()
+  set(); assert.match(await s.turn('/allo:update'), /updated from version 1\.0\.0 to 1\.1\.0\. Quit Claude completely/)
+  assert.deepEqual(calls(), ['plugin list --json', 'plugin marketplace update market', `plugin update ${id} --scope user`, 'plugin list --json'])
+  set({ newest: '1.0.0' }); assert.match(await s.turn('/allo:update'), /already the newest version \(1\.0\.0\)/)
+  set({ installed: [{ id, version: '1.0.0', scope: 'user' }, { id, version: '1.0.0', scope: 'project' }] })
+  assert.match(await s.turn('/allo:update'), /from version 1\.0\.0 to 1\.1\.0/); assert.equal(calls().filter(c => c.startsWith('plugin update ')).length, 2)
+  set({ fail: 'market' }); assert.match(await s.turn('/allo:update'), /did not work\. Claude Code said: fatal: the repository does not answer\n.*claude plugin update allo@market/)
+  assert.ok(!calls().some(c => c.startsWith('plugin update ')), 'nothing is installed from a marketplace that was not read')
+  set({ fail: 'list' }); assert.match(await s.turn('/allo:update'), /did not work/)
+  set({ installed: [{ id: 'other@market', version: '3.0.0', scope: 'user' }] }); assert.match(await s.turn('/allo:update'), /not installed from a marketplace/)
+  assert.match(await s.turn('/allo:update now'), /did not understand/); assert.equal(await s.turn('please run /allo:update'), '')
+  // Without Claude Code's program: the stand-in for the Claude process is Node.js, and no "claude" can be found by name.
+  const empty = folder('upd-empty'); s.env = { PATH: empty, Path: empty }
+  assert.match(await s.turn('/allo:update'), /could not start Claude Code's own program[\s\S]*claude plugin marketplace update allo/)
+})

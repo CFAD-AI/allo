@@ -1,12 +1,13 @@
 // The /allo: commands. Gets the exact text the user typed; returns the words to show.
 import { siteAddress } from './router/web.mjs'
 import * as words from './words.mjs'
+import { update } from './update.mjs'
 
 const { intro, line, refusal } = words
 
 const USAGE = {
   start: '/allo:start, /allo:start <title>, /allo:start <title> new, or /allo:start <title> takeover',
-  status: '/allo:status', stop: '/allo:stop', rename: '/allo:rename <title> <new title>',
+  status: '/allo:status', stop: '/allo:stop', update: '/allo:update', rename: '/allo:rename <title> <new title>',
   delete: '/allo:delete <title>, or /allo:delete <title> undo', project: '/allo:project moved, same or new',
   connect: '/allo:connect <site>. If the site refuses the login: /allo:connect <site> code <one-time code>, or /allo:connect <site> new-account. For a new login: /allo:connect <site> new-login',
   disconnect: '/allo:disconnect <site>, or /allo:disconnect <site> forget. To delete the account at the site at once: /allo:disconnect <site> delete-now, and then the same with the number that Allo shows you', instruct: '/allo:instruct <what it may do>, or /allo:instruct off. If the agent is connected to several sites: /allo:instruct <site> <what it may do>, or /allo:instruct <site> off'
@@ -129,6 +130,7 @@ export async function run({ name, args, rest }, me, router) {
           ? `On ${at}, "${r.title}" may do this by itself: "${r.words}"\nTo end it, type /allo:instruct ${at} off`
           : r.had ? `"${r.title}" no longer works by itself on ${at}. It only tells you what is waiting.` : `"${r.title}" was not allowed to do anything by itself on ${at}.` }
       }
+      case 'update': return args.length ? usage : { text: words.updated(await update(me)) }
       case 'project': {
         if (['same', 'new'].includes(title) && !word) {
           const { agents } = await ask('confirmProject', { same: title === 'same' })

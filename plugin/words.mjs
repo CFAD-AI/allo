@@ -70,6 +70,18 @@ export const notice = m => `Allo for ${m.title} (${m.id}): ${news[m.kind](place(
 export const notSent = 'This was not sent to Claude, because it seems to hold a one-time code, and Allo did not understand it. Type exactly: /allo:connect <site> code <the code>'
 export const slow = 'This takes longer than usual. It was not sent to Claude. Look in a moment with /allo:status.'
 export const behind = 'Allo cannot write its files at the moment. Is the disk full? It tries again every minute. If the computer is turned off before that, the last changes are lost.'
+// The answer to /allo:update.
+export const updated = r => {
+  const byHand = `To do it by hand, type in a terminal: claude plugin marketplace update ${r.market ?? 'allo'}, and then: claude plugin update allo@${r.market ?? 'allo'}`
+  return {
+    updated: `Allo is updated from version ${r.from} to ${r.to}. Quit Claude completely and open it again, so that the new version runs.`,
+    same: `Allo is already the newest version (${r.to}).`,
+    'not-installed': 'Allo was not installed from a marketplace on this computer, so there is nothing to update.',
+    'no-program': `Allo could not start Claude Code's own program, so it cannot update itself. ${byHand}`,
+    slow: 'The update took too long, and was stopped. Type /allo:update again in a moment.',
+    failed: `The update did not work.${r.said ? ` Claude Code said: ${r.said}` : ''}\n${byHand}`,
+  }[r.code]
+}
 export const nested = 'Allo works only in a session that you open yourself, not in a one-shot or nested run.'
 export const answer = text => `ALLO ANSWER\n${text}\nEND OF ANSWER`
 

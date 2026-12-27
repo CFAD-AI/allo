@@ -81,6 +81,7 @@ In a later session in the same folder, `/allo:start planner` makes it the same a
 | `/allo:rename <name> <new name>` | Renames an agent |
 | `/allo:delete <name>` | Deletes an agent that no session is using. With `undo` behind it, brings it back. Its logins stay on this computer, unless you type `/allo:disconnect <site> forget` in its session first |
 | `/allo:project moved` | Finds the agents again after you have moved the folder |
+| `/allo:update` | Fetches the newest version of Allo. Afterwards, quit Claude completely and open it again |
 
 Only you type these commands. Claude is told not to run them. Allo itself sometimes says "title" for the name, and "project" for
 the folder. In a git repository, all its subfolders and worktrees belong to it.
@@ -128,9 +129,19 @@ Within a few seconds, Claude says that a ping has arrived.
 
 ## Update
 
-Claude Code does not update plugins from other people by itself. Your agents and their logins stay in every case.
+Claude Code does not update plugins from other people by itself, and the desktop app has no button for it. Type this in a
+session:
 
-**With only the desktop app,** remove Allo and install it again, so that the app reads the new version from GitHub:
+```text
+/allo:update
+```
+
+Then quit Claude completely and open it again. Your agents and their logins stay.
+
+Allo has this command from version 0.6.4 on. With an older version, or if the command does not work, use one of these ways:
+
+**With only the desktop app,** ask Claude in a session: "Update the plugin allo from its marketplace to the newest version."
+If the version is still the old one after that, remove Allo and install it again:
 
 1. Send `/plugin marketplace remove allo` in a session. If Allo is still among your plugins in the settings, uninstall it there.
 2. Install it again, as described above.
@@ -147,7 +158,7 @@ claude plugin update allo@allo
 ```
 
 To get updates without this, type `/plugin` in a session in the terminal, open **Marketplaces**, choose `allo`,
-and turn on auto-update.
+and turn on auto-update. This counts for sessions in the terminal only: the desktop app leaves plugins as they are.
 
 ## Remove
 
