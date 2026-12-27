@@ -112,7 +112,7 @@ export async function startSite({ home = HOME, say = console.log, now, limits, c
   await new Promise((ok, no) => only.once('error', no).listen(windows ? `\\\\.\\pipe\\allo-test-site-${place}` : `\0allo-test-site-${process.getuid()}-${place}`, ok))
   let port = settings.port, table, site
   const servers = []
-  for (const host of ['127.0.0.1', '::1']) {                             // "localhost" means either of them
+  for (let host = '127.0.0.1', tries = 0; host;) {                       // then '::1': "localhost" means either of them
     const s = http.createServer({ requestTimeout: 10_000, headersTimeout: 5_000, requireHostHeader: false }, (q, r) => void handle(q, r))
     s.on('checkExpectation', (q, r) => reply(r, 417, { error: { code: 'invalid', message: 'Send no Expect header.' } }, { connection: 'close' }))
     s.on('clientError', (e, socket) => {                                 // what Node.js refuses by itself, in the form of 4.5
@@ -120,10 +120,13 @@ export async function startSite({ home = HOME, say = console.log, now, limits, c
       if (!socket.writable) return socket.destroy()
       socket.end(`HTTP/1.1 ${status} ${http.STATUS_CODES[status]}\r\ncontent-type: application/json\r\ncontent-length: ${body.length}\r\nconnection: close\r\n\r\n${body}`, () => socket.destroy())   // the other side may never close it
     })
-    try { await new Promise((ok, no) => s.once('error', no).listen(port, host, ok)); port ||= s.address().port; servers.push(s) }
+    try { await new Promise((ok, no) => s.once('error', no).listen(port, host, ok)); port ||= s.address().port; servers.push(s); host = host === '::1' ? null : '::1' }
     catch (e) {
-      if (host === '::1' && ['EADDRNOTAVAIL', 'EAFNOSUPPORT'].includes(e.code)) continue   // no IPv6 here
-      servers.forEach(s => s.close()); only.close(); throw e
+      if (host === '::1' && ['EADDRNOTAVAIL', 'EAFNOSUPPORT'].includes(e.code)) break   // no IPv6 here
+      servers.splice(0).forEach(s => s.close())
+      // A port that the system has chosen is free for 127.0.0.1 only. If another program has it for ::1, the next one is tried.
+      if (host === '::1' && e.code === 'EADDRINUSE' && !settings.port && ++tries < 20) { port = 0; host = '127.0.0.1'; continue }
+      only.close(); throw e
     }
   }
   // A new key at every start, and only now that the port is ours: whoever took the port before cannot have caught it.

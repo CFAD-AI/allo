@@ -20,10 +20,16 @@ const rooms = new Set()
 test.after(async () => { for (const r of rooms) { await r.close(); r.broker?.close() } fs.rmSync(root, { recursive: true, force: true }) })
 
 let n = 0
-async function until(ready) { for (const end = Date.now() + 5000; !ready() && Date.now() < end;) await sleep(10) }
+// Waits until ready() says yes, for 5 seconds at most: what follows in the test then says what is missing. `during` is a
+// request that the test has sent without waiting for it: if that request failed, its error ends the wait.
+async function until(ready, during) {
+  let fault; during?.catch(e => { fault = e })
+  for (const end = Date.now() + 5000; !await ready() && Date.now() < end; await sleep(5)) if (fault) throw fault
+}
 async function room({ broker: given, home = path.join(root, `s${++n}`), port = 0, ...more } = {}) {
   const broker = given === undefined ? await standIn() : given, clock = { ahead: 0 }, lines = []
   const s = await startSite({ home, ca, say: l => lines.push(l), now: () => Date.now() + clock.ahead, settings: { port, broker: broker?.settings }, ...more })
+    .catch(e => { if (given === undefined) broker.close(); throw e })   // a stand-in that stays open would keep this file from ending
   const ask = async (method, address, login, body) => {
     const r = await fetch(s.url + address, { method, headers: { ...(login ? { authorization: `Bearer ${login}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body && JSON.stringify(body) })
     const text = await r.text(); let v; try { v = JSON.parse(text) } catch { v = text }
@@ -44,7 +50,7 @@ async function room({ broker: given, home = path.join(root, `s${++n}`), port = 0
 }
 
 // Most of these wait, so they run side by side.
-describe('the test site', { concurrency: 8 }, () => {
+describe('the test site', { concurrency: 8, timeout: 120_000 }, () => {    // a test that is stuck fails with its name
 it('a restart keeps accounts, states and items, and the file holds no secret', async () => {
   const r = await room(), a = await r.connected(), b = await r.connected(a)
   await r.admin('item', { id: a.id, text: 'hello' }); const before = await r.newest(a)
@@ -129,7 +135,7 @@ it('who is cut off is cut off at once, whatever is waiting for the broker', asyn
     const r = await room(), a = await r.connected(), other = known ? await r.connected() : null, others = []; for (let i = 0; i < 5; i++) others.push(await r.agent())
     r.broker.late = 300; const crowd = others.map(x => r.access(x)), thief = r.access(a, other ?? undefined); await sleep(100)
     const start = Date.now(), code = r.admin('code', { id: a.id })       // answered in its turn, but it works before
-    while ((await r.ask('GET', '/v1/me', a.login)).status !== 401) await sleep(5)
+    await until(async () => (await r.ask('GET', '/v1/me', a.login)).status === 401, code)
     assert.ok(Date.now() - start < 1000, `${Date.now() - start} ms`); assert.equal((await code).status, 200); await thief; await Promise.all(crowd)
     assert.ok(!topics(r).includes(`allo/${a.id}`)); assert.equal((await r.access(a)).status, 401); await r.close()
   }
@@ -162,7 +168,7 @@ it('50 pings at once are each tried 3 times, also if the broker is silent', asyn
 it('a refused key costs few tries, and pings that wait are not sent after a cut-off', async () => {
   const r = await room({ patience: 2800 }), a = await r.connected(), b = await r.connected(), sent = () => r.broker.requests.length
   const many = (x, n) => Promise.all(Array.from({ length: n }, () => r.admin('item', { id: x.id, text: 'x' })))
-  r.broker.requests.length = 0; const go = r.broker.hold(); await many(a, 25); while (sent() < 15) await sleep(5)   // 15 are at the broker, 10 wait
+  r.broker.requests.length = 0; const go = r.broker.hold(); await many(a, 25); await until(() => sent() >= 15)   // 15 are at the broker, 10 wait
   await r.admin('suspend', { id: a.id }); assert.equal(sent(), 15); go(); await sleep(1200); assert.equal(sent(), 15)
   r.broker.late = 100; r.broker.keys.publish = 'other'; r.broker.requests.length = 0; await many(b, 40); await sleep(700)
   assert.ok(sent() <= 15, String(sent())); await r.close()
@@ -170,7 +176,7 @@ it('a refused key costs few tries, and pings that wait are not sent after a cut-
 it('a connection that the site refuses is closed, also if the other side keeps it open', async () => {
   const r = await room(), port = +new URL(r.s.url).port, open = () => new Promise(ok => r.s.servers[0].getConnections((e, n) => ok(n)))
   const all = Array.from({ length: 5 }, () => net.connect({ host: '127.0.0.1', port, allowHalfOpen: true }).on('error', () => {}))
-  while (await open() < 5) await sleep(10)
+  await until(async () => await open() >= 5); assert.equal(await open(), 5)
   for (const c of all) c.resume().write('garbage\r\n\r\n')
   for (const end = Date.now() + 3000; await open(); await sleep(10)) assert.ok(Date.now() < end, 'still open')
   for (const c of all) c.destroy(); await r.close()
@@ -188,7 +194,8 @@ it('an agent cannot fill the queue: a third request at the same moment gets 429'
 })
 it('during a comparison, access and tests are refused', async () => {
   const r = await room(), a = await r.connected(), b = await r.agent(), go = r.broker.hold(); r.broker.requests.length = 0
-  const running = r.admin('compare', {}); while (!r.broker.requests.length) await sleep(5)
+  const running = r.admin('compare', {}); await until(() => r.broker.requests.length, running)
+  assert.ok(r.broker.requests.length, 'the comparison has not asked the broker')
   assert.equal((await r.access(b, a)).code, 'pings_unavailable'); assert.equal((await r.ask('POST', '/v1/ping/test', a.login, {})).code, 'pings_unavailable')
   go(); assert.equal((await running).status, 200); assert.equal((await r.access(b, a)).status, 200); await r.close()
 })
@@ -342,4 +349,26 @@ it('the stand-in is as strict as mqtt-broker about credentials: lists, single to
   b.credentials.get(name).publish = ['x']; await is(404, 'DELETE', at); assert.deepEqual((await ask('GET', 'credentials'))[1].credentials, [])   // outside what the key may see
   b.close()
 })
+})
+
+// By itself, so that no other test starts a site meanwhile.
+test('a port that the system chose, but that another program has for IPv6, is replaced by another one', async t => {
+  const listen = net.Server.prototype.listen, other = net.createServer(); let taken = 0
+  net.Server.prototype.listen = function (port, host, ...rest) {          // the other program takes the site's first port, just before the site does
+    const go = () => listen.call(this, port, host, ...rest)
+    if (host !== '::1' || taken) return go()
+    taken = port; other.once('error', go); listen.call(other, port, '::1', go); return this
+  }
+  try {
+    const r = await room(), port = +new URL(r.s.url).port
+    if (!other.listening) return t.skip('no IPv6 on this computer')
+    assert.notEqual(port, taken); assert.deepEqual(r.s.servers.map(s => s.address().port), [port, port])
+    const answer = host => new Promise((ok, no) => {                     // its first line, over this address
+      let all = ''; net.connect({ host, port }).on('error', no).on('data', d => { all += d }).on('close', () => ok(all.split('\r\n')[0]))
+        .end(`GET /.well-known/allo.json HTTP/1.1\r\nhost: localhost:${port}\r\nconnection: close\r\n\r\n`)
+    })
+    for (const host of ['127.0.0.1', '::1']) assert.equal(await answer(host), 'HTTP/1.1 200 OK')
+    await assert.rejects(room({ port: taken }), { code: 'EADDRINUSE' })  // a port that the settings name is not replaced
+    await r.close()
+  } finally { net.Server.prototype.listen = listen; other.close() }
 })
