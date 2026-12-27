@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.5
+
+- The answer of `/allo:update` says that the desktop app's settings show the old version number until the app is opened
+  again.
+
 ## 0.6.4
 
 - New command `/allo:update`: Allo fetches its own newest version. It also works where only the desktop app is installed,

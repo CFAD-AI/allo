@@ -136,7 +136,8 @@ session:
 /allo:update
 ```
 
-Then quit Claude completely and open it again. Your agents and their logins stay.
+Then quit Claude completely and open it again. Your agents and their logins stay. Until you do that, the desktop app's
+settings still show the old version number.
 
 Allo has this command from version 0.6.4 on. With an older version, or if the command does not work, use one of these ways:
 

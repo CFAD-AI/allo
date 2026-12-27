@@ -248,7 +248,7 @@ fs.writeFileSync(process.env.ALLO_FAKE, JSON.stringify(s))
   const set = more => fs.writeFileSync(state, JSON.stringify({ calls: [], installed: [{ id, version: '1.0.0', scope: 'user' }, { id: 'other@market', version: '3.0.0', scope: 'user' }], newest: '1.1.0', ...more }))
   const calls = () => JSON.parse(fs.readFileSync(state, 'utf8')).calls
   const s = new Session(d); s.env = { ALLO_CLAUDE: claude, ALLO_FAKE: state }; await s.start()
-  set(); assert.match(await s.turn('/allo:update'), /updated from version 1\.0\.0 to 1\.1\.0\. Quit Claude completely/)
+  set(); assert.match(await s.turn('/allo:update'), /updated from version 1\.0\.0 to 1\.1\.0\. Quit Claude completely.*settings still show version 1\.0\.0\./)
   assert.deepEqual(calls(), ['plugin list --json', 'plugin marketplace update market', `plugin update ${id} --scope user`, 'plugin list --json'])
   set({ newest: '1.0.0' }); assert.match(await s.turn('/allo:update'), /already the newest version \(1\.0\.0\)/)
   set({ installed: [{ id, version: '1.0.0', scope: 'user' }, { id, version: '1.0.0', scope: 'project' }] })
