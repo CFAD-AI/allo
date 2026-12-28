@@ -5,7 +5,12 @@ import { findProject, folderMark, isLost } from './project.mjs'
 export const LEASE_MS = 120_000            // a session that is silent this long has lost its agent
 const FORGET_SESSION_MS = 30 * 86_400_000
 const HOUR = 3_600_000, WOKEN = 1000  // so many items are remembered, to wake nobody twice for one
+// A chat in Codex has no waiting program. The router puts a ping into the chat's own queue as a short message.
+export const CHAT_WAIT_MS = 600_000        // a chat that reports no end of its turn for this long gets its ping all the same: Codex holds it back
+export const LOST_MS = 60_000              // a message comes right after a turn; one that has not come this long after a later turn is lost
+export const RETRY_MS = 30_000, RETRY_MOST_MS = 600_000   // after a failure, the next try: later each time
 const TITLE = /^[a-z0-9-]{1,40}$/
+const CHAT_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i   // Codex gives each chat such an ID; nothing else goes onto its command line
 
 export class Refused extends Error {
   constructor(code, message, info = {}) { super(message); this.code = code; this.info = info }
@@ -37,8 +42,9 @@ export class Core {
   // ---- small functions
   #held(key) { return Object.keys(this.state.locks).find(id => this.state.locks[id].session === key) }
   #lock(id) {                              // the live lock on an agent, dropping one that ran out or whose session is gone
-    const l = this.state.locks[id]
-    if (l && (this.mono() - this.renewed[id] >= LEASE_MS || !this.alive(this.state.sessions[l.session]?.pid))) { this.#unlock(id); return null }
+    const l = this.state.locks[id], s = l && this.state.sessions[l.session]
+    // A chat in Codex has no program that could stay silent: it ends with a report, or with its Codex program.
+    if (l && ((!s?.codex && this.mono() - this.renewed[id] >= LEASE_MS) || !this.alive(s?.pid))) { this.#unlock(id); return null }
     return l ?? null
   }
   #unlock(id) { delete this.state.locks[id]; delete this.renewed[id] }
@@ -47,6 +53,8 @@ export class Core {
     this.renewed[id] = this.mono()
     this.state.sessions[key].last = id
     delete this.state.sessions[key].notice
+    const a = this.state.agents[id]        // the agent's chat: where its pings go in Codex, also when that chat has ended
+    if (this.state.sessions[key].codex) a.chat = key; else delete a.chat
     this.onUse(id)
   }
   #agents(project) { return Object.values(this.state.agents).filter(a => a.project === project.id && !a.retired) }
@@ -55,23 +63,25 @@ export class Core {
   #view(a) {
     const l = this.#lock(a.id)
     const sites = Object.entries(a.sites ?? {}).filter(([, r]) => r.on)
+    const c = a.chat && this.state.sessions[a.chat]
     return { id: a.id, title: a.title, waiting: sites.reduce((n, [, r]) => n + count(r), a.ping?.count ?? 0), held: l ? this.#holder(l) : null,
-      known: Object.keys(a.sites ?? {}).length, later: this.#later(a),
+      known: Object.keys(a.sites ?? {}).length, later: this.#later(a), chat: c ? { failed: c.wake?.failed ?? null, lost: c.wake?.lost ?? null } : null,
       sites: sites.map(([site, r]) => ({ site, account: r.account, words: r.words ?? null })) }
   }
   used(id) { return !!this.#lock(id) }     // does a session use this agent now?
   mine(key) { const id = this.#held(key); return id && this.#lock(id) ? this.state.agents[id] : null }
   #holder(l) {
     const s = this.state.sessions[l.session]
-    return { session: l.session, title: s?.title ?? null, folder: s?.folder ?? null, since: l.since, working: l.working }
+    return { session: l.session, title: s?.title ?? null, folder: s?.folder ?? null, since: l.since, working: l.working, codex: !!s?.codex }
   }
-  #session(key, { conversation, cwd, title, pid } = {}) {
+  #session(key, { conversation, cwd, title, pid, codex } = {}) {
     if (typeof key !== 'string' || !key) throw new Refused('bad-request', 'No session given.')
     if (!this.state.sessions[key]) this.#tidy()
     const s = this.state.sessions[key] ??= { conversation: '', worked: {}, last: null }
     if (conversation) s.conversation = conversation
     if (cwd) s.folder = cwd
     if (pid) s.pid = pid
+    if (codex) s.codex = String(codex).slice(0, 1000)   // a chat in Codex, and the Codex program that can reach its queue
     if (title) s.title = String(title).slice(0, 200)
     s.seen = this.wall()
     return s
@@ -115,12 +125,12 @@ export class Core {
     const { project } = this.#project(cwd)
     return { agents: project ? this.#agents(project).map(a => this.#view(a)) : [] }
   }
-  create({ key, conversation, cwd, sessionTitle, title, pid }) {
+  create({ key, conversation, cwd, sessionTitle, title, pid, codex }) {
     this.#title(title)
     const f = this.#project(cwd)
     if (f.project && this.#agents(f.project).some(a => a.title === title))
       throw new Refused('title-used', `This project already has "${title}".`, { title })
-    const s = this.#session(key, { conversation, cwd, title: sessionTitle, pid })
+    const s = this.#session(key, { conversation, cwd, title: sessionTitle, pid, codex })
     this.#oneAgent(s, null)
     let p = f.project
     if (!p) {
@@ -131,9 +141,9 @@ export class Core {
     this.state.agents[a.id] = a
     return { agent: this.#take(key, s, a.id) }
   }
-  take({ key, conversation, cwd, sessionTitle, title, pid, takeover = false }) {
+  take({ key, conversation, cwd, sessionTitle, title, pid, codex, takeover = false }) {
     const a = this.#find(cwd, title)
-    const s = this.#session(key, { conversation, cwd, title: sessionTitle, pid })
+    const s = this.#session(key, { conversation, cwd, title: sessionTitle, pid, codex })
     this.#oneAgent(s, a.id)
     const l = this.#lock(a.id)
     if (l?.session === key) { this.#bind(s, a.id); this.save(); return { agent: this.#view(a), already: true } }
@@ -151,7 +161,7 @@ export class Core {
   release({ key }) {                       // /allo:stop
     const id = this.#held(key), s = this.#session(key)
     s.last = null
-    if (id) this.#unlock(id)
+    if (id) { this.#unlock(id); delete this.state.agents[id].chat; delete s.wake }
     this.save()
     return { agent: id ? this.#view(this.state.agents[id]) : null }
   }
@@ -168,7 +178,7 @@ export class Core {
     const a = this.#find(cwd, title), l = this.#lock(a.id)
     if (l) throw new Refused('held', `"${title}" is in use.`, { by: this.#holder(l) })
     a.retired = this.wall()
-    delete a.ping; delete a.notices
+    delete a.ping; delete a.notices; delete a.chat
     this.save()
     return { id: a.id, title }
   }
@@ -216,8 +226,8 @@ export class Core {
   }
 
   // ---- what the plugin reports about a session
-  start({ key, conversation, cwd, title, pid, source }) {
-    const s = this.#session(key, { conversation, cwd, title, pid })
+  start({ key, conversation, cwd, title, pid, codex, source }) {
+    const s = this.#session(key, { conversation, cwd, title, pid, codex })
     if (source === 'resume') this.#remember(key, s)
     const mine = this.#held(key)
     if (mine) {                            // compacting can happen in the middle of a turn
@@ -245,21 +255,35 @@ export class Core {
     this.#bind(s, old.worked[s.conversation])
     if (old.conversation === s.conversation) s.last ??= old.last
   }
-  prompt({ key, conversation, cwd, title, pid, command = false }) {
-    const s = this.#session(key, { conversation, cwd, title, pid })
+  // queued: the prompt, if it begins like a message that the router puts into the queue of a chat in Codex.
+  prompt({ key, conversation, cwd, title, pid, codex, command = false, queued }) {
+    const s = this.#session(key, { conversation, cwd, title, pid, codex })
     const id = this.#held(key), notice = s.notice ?? null
     delete s.notice
+    let ping = null
+    if (s.queued && queued === s.queued.text) {       // the router's own message has arrived
+      const q = s.queued, a = this.state.agents[q.id]
+      delete s.queued; delete s.wake
+      if (id !== q.id) ping = { type: 'moved', title: a?.title ?? null }     // this chat is no longer that agent
+      else {
+        const { items, ...m } = this.#news(a, false) ?? { type: 'none', id, title: a.title }
+        if (m.type !== 'none') this.delivered(key, { ...m, items })
+        ping = m
+      }
+    } else if (s.queued) s.queued.later = true        // another turn has begun since
     if (id) {
-      this.state.locks[id].working = true
+      Object.assign(this.state.locks[id], { working: true, turn: this.wall() })
       this.renewed[id] = this.mono()
       if (!command) this.#bind(s, id)
     }
     this.save()
-    return { agent: id ? this.#view(this.state.agents[id]) : null, notice }
+    return { agent: id ? this.#view(this.state.agents[id]) : null, notice, ping }
   }
   turnEnd({ key }) {                       // the turn finished, failed or was interrupted
-    const id = this.#held(key)
-    if (id) { this.state.locks[id].working = false; this.renewed[id] = this.mono(); this.save() }
+    const id = this.#held(key), q = this.state.sessions[key]?.queued
+    if (q?.later) q.ended ??= this.wall()
+    if (id) { this.state.locks[id].working = false; this.renewed[id] = this.mono() }
+    if (id || q?.later) this.save()
     return {}
   }
   renew({ key, pid }) {                    // known: this program has reported for the session, so what is held is its own
@@ -277,9 +301,14 @@ export class Core {
   }
   // Another program speaks for a session that is an agent, while the session's own program still runs: a claude started
   // by the agent itself, which inherits the app's session ID. It must not act as its parent.
-  nested({ key, pid }) {
+  nested({ key, pid }) {                   // not in Codex: there one program runs all chats, and a chat keeps its ID in the next one
     const s = this.state.sessions[key], id = this.#held(key)
-    return !!(pid && s?.pid && s.pid !== pid && id && this.#lock(id))
+    return !!(pid && s?.pid && s.pid !== pid && !s.codex && id && this.#lock(id))
+  }
+  // A chat in Codex that was an agent, and no hook has reported from it since it was loaded: its hooks do not run.
+  unheard(key) {
+    const s = this.state.sessions[key], a = s?.codex && s.last && this.state.agents[s.last]
+    return !!a && !a.retired && !this.#lock(a.id)
   }
 
   // ---- pings
@@ -307,10 +336,13 @@ export class Core {
     if (s?.notice) return { type: 'taken', ...s.notice }
     const id = this.#held(key), l = id && this.#lock(id), a = l && this.state.agents[id]
     if (!a || l.working) return null
+    return this.#news(a)
+  }
+  #news(a, limited = true) {               // what an agent is to be told next; limited: not more often than is allowed within an hour
     const news = Object.entries(a.sites ?? {}).filter(([u, r]) => r.on && r.wait.length && !this.gathers.has(u)).sort((x, y) => (x[1].at ?? 0) - (y[1].at ?? 0))[0]   // the sites take turns
     if (!a.ping && !news && !a.notices?.length) return null
     a.wakes = this.#wakes(a)
-    if (a.wakes.length >= this.most(a.id)) return null
+    if (limited && a.wakes.length >= this.most(a.id)) return null
     const who = { id: a.id, title: a.title }
     if (a.notices?.length) return { type: 'notice', ...who, ...a.notices[0], ...(a.notices[0].kind === 'connected' ? { sites: this.#view(a).sites } : {}) }
     if (a.ping) return { type: 'ping', ...who, count: a.ping.count, latest: a.ping.latest }
@@ -333,6 +365,38 @@ export class Core {
         for (const i of m.items) if (i.answer && (r.last === null || i.at > r.last)) r.last = i.at
       }
     }
+    this.save()
+  }
+
+  // ---- pings for chats in Codex
+  // Which chats are to get a message in their queue now. One at a time for each chat: what comes later waits here,
+  // and arrives together with it.
+  chats() {
+    const out = [], now = this.wall()
+    for (const a of Object.values(this.state.agents)) {
+      const s = a.chat && this.state.sessions[a.chat]
+      if (!s?.codex || !CHAT_ID.test(s.conversation)) continue
+      if (s.queued?.ended && now - s.queued.ended >= LOST_MS) { s.wake = this.#again(s, 'lost'); delete s.queued; this.save() }
+      if (s.queued || now < (s.wake?.next ?? 0)) continue
+      const l = this.#lock(a.id)             // none: the chat has ended. Its queue keeps the message until it is loaded again
+      if (l?.working && now - (l.turn ?? 0) < CHAT_WAIT_MS) continue
+      const m = this.#news(a)
+      if (m) out.push({ key: a.chat, thread: s.conversation, program: s.codex, id: a.id, title: a.title, type: m.type, site: m.site ?? null })
+    }
+    return out
+  }
+  #again(s, why) {
+    const n = (s.wake?.n ?? 0) + 1, now = this.wall()
+    return { n, next: now + Math.min(RETRY_MOST_MS, RETRY_MS * 2 ** (n - 1)), failed: why === 'failed' ? s.wake?.failed ?? now : null, lost: why === 'lost' ? now : s.wake?.lost ?? null }
+  }
+  queued(key, id, text) {                  // noted before the Codex program is asked, so that the message is known when it arrives
+    this.state.sessions[key].queued = { id, text, at: this.wall() }
+    this.save()
+  }
+  unqueued(key) {                          // the Codex program did not take it
+    const s = this.state.sessions[key]
+    delete s.queued
+    s.wake = this.#again(s, 'failed')
     this.save()
   }
 }

@@ -12,6 +12,8 @@ import { lines } from './wire.mjs'
 const surroundings = () => { const env = { ...process.env }; if (!env.ALLO_HOME) delete env.NODE_OPTIONS; return env }
 const wait = ms => new Promise(r => setTimeout(r, ms))
 const open = () => new Promise((ok, no) => { const c = net.connect(socketPath, () => ok(c)); c.once('error', no) })
+const start = () => spawn(process.execPath, [path.join(import.meta.dirname, 'server.mjs')],
+  { detached: true, stdio: 'ignore', windowsHide: true, cwd: path.parse(os.homedir()).root, env: surroundings() }).unref()
 
 export class Client {
   constructor(conn) {
@@ -44,11 +46,7 @@ export async function connect({ timeout = 5000 } = {}) {
   for (let started = 0; Date.now() < end; await wait(50)) {
     let c
     try { c = new Client(await open()) } catch {
-      if (Date.now() - started > 1500) {
-        started = Date.now()
-        spawn(process.execPath, [path.join(import.meta.dirname, 'server.mjs')],
-          { detached: true, stdio: 'ignore', windowsHide: true, cwd: path.parse(os.homedir()).root, env: surroundings() }).unref()
-      }
+      if (Date.now() - started > 1500) { started = Date.now(); start() }
       continue
     }
     let h
@@ -56,8 +54,15 @@ export async function connect({ timeout = 5000 } = {}) {
     try {
       h = await c.ask('hello', { nonce })
       if (older(h.version, VERSION)) {      // after an update of the plugin: replace the old router
-        await c.ask('shutdown')
-        h = null; started = 0
+        // Claude Code and Codex update the plugin each on its own, so an older one can be at work beside this one. Its
+        // waiting sessions start their own router shortly after the old one has gone, and the first router counts.
+        // So the newer one is started in the moment in which the old one goes.
+        let limit
+        const gone = new Promise(r => { c.onClose = r; limit = setTimeout(r, 1000) })
+        await c.ask('shutdown').catch(() => {})
+        await gone
+        clearTimeout(limit)
+        h = null; started = Date.now(); start()
       }
     } catch { h = null }                    // it stopped while we asked: try again
     clearTimeout(late)

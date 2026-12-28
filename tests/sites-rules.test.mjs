@@ -136,3 +136,20 @@ test('a one-time code is saved before it is sent, and used again after a restart
 test('what a site writes into an error never brings a login into the log (13.2)', async () => {
   const w = new Small(['a']); await w.connect('a'); w.site.newest = l => [400, { error: { code: 'bad', message: `your login ${l} is odd` } }]; await w.clock.run(3 * H + M); assert.ok(w.log.some(l => l.includes('your login (secret) is odd'))); assert.ok(!w.log.join().includes(w.login('a').key))
 })
+test('a test that the site has accepted has 12 seconds of its own, also when a slow connection has used up the 30 (8)', async () => {
+  // every request takes s: description, register, access and test are four of them before the test message is on its way
+  const slowly = (w, s) => { for (const k of Object.keys(w.site)) { const f = w.site[k]; w.site[k] = async (...p) => { await w.clock.sleep(s); return f(...p) } } }
+  const run = async w => { const t = w.clock.t; let x, at; w.sites.connect({ key: 'a', site: url }).then(y => { x = y; at = w.clock.t - t }); await w.clock.run(M)
+    return { x, at, accepted: w.asked.find(q => q.what === 'test') ? w.asked.find(q => q.what === 'test').t - t + 7 * S + 20 : null } }
+  let w = new Small(['a']); slowly(w, 7 * S)
+  let r = await run(w); assert.equal(r.x.connected, true); assert.ok(r.accepted > 27 * S && r.at > 30 * S && r.at < r.accepted + 12 * S, `accepted after ${r.accepted} ms, connected after ${r.at} ms`)
+  // no test message at all: 12 seconds after the site accepted the test it is over, and the user is told
+  w = new Small(['a']); slowly(w, 7 * S); w.site.test = async () => { await w.clock.sleep(7 * S); return [202, {}] }
+  r = await run(w); assert.deepEqual([r.x.connected, r.x.code, r.x.step], [false, 'time', 'test']); assert.ok(Math.abs(r.at - r.accepted - 12 * S) < 100, `accepted after ${r.accepted} ms, ended after ${r.at} ms`)
+  // a test that the site has not accepted within the 30 seconds gets no more time
+  w = new Small(['a']); slowly(w, 9 * S)
+  r = await run(w); assert.deepEqual([r.x.connected, r.x.code], [false, 'time']); assert.ok(Math.abs(r.at - 30 * S) < 100, `ended after ${r.at} ms`)
+  // and a fast site keeps its 30 seconds: there the test's own time changes nothing
+  w = new Small(['a']); w.site.access = async () => { await w.clock.sleep(40 * S); return [500, {}] }
+  r = await run(w); assert.deepEqual([r.x.connected, r.x.code, r.x.step], [false, 'time', 'access']); assert.ok(Math.abs(r.at - 30 * S) < 100, `ended after ${r.at} ms`)
+})

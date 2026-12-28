@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.0
+
+- Allo also works in Codex: in the ChatGPT desktop app, and in the terminal program `codex`. A chat there can be an
+  agent, with the same commands, the same sites and the same agents as in Claude Code. The README has a part for it.
+- In Codex, a ping arrives as a short message in the agent's chat, for example "Allo for coder: something is new on
+  todos.example.com." Allo puts it there, and tells the agent so.
+- After installing and after every update, Allo's hooks must be trusted once in Codex. Until then Allo's commands and
+  tools say what to do.
+- In Codex's terminal program a command begins with `$`, as in `$allo:start coder`, and there Allo names its commands
+  that way. In Codex, `$allo start coder` with a space is understood too.
+- Claude Code and Codex update Allo each on its own. When their versions differ, the router of the newer one takes over
+  at once.
+- Connecting an agent over a slow connection: once the site has accepted the test, its message has 12 seconds of its
+  own to arrive, also when the 30 seconds for connecting are used up. The site standard says so in section 8. Nothing
+  changes for a site.
+
 ## 0.6.5
 
 - The answer of `/allo:update` says that the desktop app's settings show the old version number until the app is opened

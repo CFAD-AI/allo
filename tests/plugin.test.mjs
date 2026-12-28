@@ -65,6 +65,7 @@ test('create, wake while idle, hold back while working, count together', async (
   const r = await s.say('/allo:start reviewer new')
   assert.equal(r.event, 'UserPromptSubmit')
   assert.match(r.text, /ALLO ANSWER\nCreated "reviewer"[\s\S]*END OF ANSWER[\s\S]*this session is the agent "reviewer"[\s\S]*How to report to the user/)
+  assert.doesNotMatch(r.text, /Show the user that answer/, 'in Claude Code the skill says it')
   const agent = id(r.text); await s.stop()
   const t = Date.now(); await ask('event', { agent })
   const w = await s.woke(); assert.equal(w.code, 2); assert.ok(Date.now() - t < 1000 * slow)

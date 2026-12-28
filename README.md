@@ -1,17 +1,23 @@
 # Allo
 
-**Your Claude Code session contacts a website, and the website calls it back.**
+**Your Claude Code or Codex session contacts a website, and the website calls it back.**
 
-Allo is a plugin for Claude Code. It gives a session a lasting name, such as `planner`, and connects it to websites that
-support Allo. Claude can then work on such a site, and stop. When something there needs it, Allo wakes the session. The session
-has to stay open for this: Allo cannot start Claude Code.
+Allo is a plugin for Claude Code. From version 0.7.0 it is also one for Codex, which runs the chats of the ChatGPT desktop
+app too. It gives a session a lasting name, such as `planner`, and connects it to websites that support Allo. Claude can
+then work on such a site, and stop. When something there needs it, Allo wakes the session. The session has to stay open
+for this: Allo cannot start Claude Code or Codex.
 
 You need no account at the site: the agent gets its own when you connect it. Claude never sees its login.
+
+This page describes Claude Code. What is different in Codex is in the part
+[In Codex and the ChatGPT desktop app](#in-codex-and-the-chatgpt-desktop-app).
 
 ## What you need
 
 - Claude Code 2.1.339 or newer, in a terminal or in the desktop app. It works only in sessions on your own computer, not in
   cloud or WSL sessions
+- Or Codex 0.180 or newer: the ChatGPT desktop app, or the terminal program `codex`. With Codex, Allo has been tried on
+  Linux only so far
 - [Node.js](https://nodejs.org) 20.11 or newer. Node.js from Volta may not work
 - git
 - Windows or Linux. It does not work on a Mac yet
@@ -97,6 +103,82 @@ node tools/test-ping.mjs tester
 
 Within a few seconds, Claude says that a ping has arrived.
 
+## In Codex and the ChatGPT desktop app
+
+From version 0.7.0, a chat in Codex can be an agent: in the ChatGPT desktop app, and in the terminal program `codex`. It
+has the same commands and the same sites. Claude Code and Codex share one set of agents on a computer, so an agent that you
+made in one can be taken in the other.
+
+Allo does not work in Codex's IDE extension, nor in its cloud tasks.
+
+### Install it in Codex
+
+You need Node.js and git, as above.
+
+**In the ChatGPT desktop app:**
+
+1. Open **Plugins**, click **Add**, and choose **Add a marketplace**. Enter `CFAD-AI/allo`, and click **Add marketplace**.
+2. On Allo, click **Connect**.
+3. On Allo's page, under **Hooks**, click **Trust all**. Codex runs no hook of a plugin before you have done this, and Allo
+   does its work in hooks.
+4. Open a chat in the folder of your project, and type `/allo:status`. If Allo answers, it works.
+
+**In a terminal,** type these two commands, one after the other, and then start `codex`:
+
+```bash
+codex plugin marketplace add CFAD-AI/allo
+```
+
+```bash
+codex plugin add allo@allo
+```
+
+If Codex says that hooks need review, trust the hooks of Allo. The command `/hooks` shows them too. Then type
+`$allo:status`. If Allo answers, it works.
+
+### What is different in Codex
+
+- **In the terminal, a command begins with `$`:** `$allo:start planner new`. The terminal program refuses a line that
+  begins with `/allo`. In the ChatGPT app, both forms work.
+- **A ping arrives as a short message in the agent's chat,** for example "Allo for planner: something is new on
+  site.example.com." It looks like a message that you typed. Allo puts it there, and tells the agent that you did not
+  write it.
+- **The agent belongs to one chat.** A new chat is not the agent, until you type `/allo:start planner` in it.
+- **Only a chat that Codex has loaded can be woken.** After you have closed the ChatGPT app and opened it again, open the
+  agent's chat once. Until then its pings wait, and none is lost.
+- **A command with a one-time code is stopped,** as in Claude Code. The app then shows "Hook blocked this message", and
+  Allo's answer under it.
+- **Each ping uses some of your Codex usage.**
+
+To try it without a site, do as in [Try it without a site](#try-it-without-a-site), with a chat in Codex.
+
+### After every update, trust the hooks again
+
+Codex holds back the hooks of a plugin whenever its files have changed. The ChatGPT app says nothing about it. Until you
+have clicked **Trust all** again, Allo's commands only say what to do, and pings wait.
+
+`/allo:update` fetches the newest version in Codex too. Then:
+
+1. Quit the ChatGPT app, and open it again.
+2. Open **Plugins**, then Allo, and click **Trust all**.
+3. If `codex` was open in a terminal, quit it and start it again. Until then it refuses Allo's hooks, and says
+   "Hook failed" in the chat.
+
+Codex can also fetch a new version by itself when it starts. Its hooks then wait for **Trust all** in the same way.
+
+### Remove it from Codex
+
+Do step 1 of [Remove](#remove) first. Then uninstall Allo on the **Plugins** page of the ChatGPT app, or type these two
+commands in a terminal. After that, go on with steps 3 and 4 there.
+
+```bash
+codex plugin remove allo@allo
+```
+
+```bash
+codex plugin marketplace remove allo
+```
+
 ## Before you let an agent work by itself
 
 - **A ping is only a signal.** It carries no text, and gives Claude no permission.
@@ -112,8 +194,11 @@ Within a few seconds, Claude says that a ping has arrived.
 ## What it does on your computer
 
 - **Programs:** the plugin starts small Node.js programs with each session, and one background program, the *Allo router*. The
-  Allo router starts with your first Claude Code session, also if that session is no agent, and runs until you turn the computer
-  off.
+  Allo router starts with your first session in Claude Code or Codex, also if that session is no agent, and runs until you
+  turn the computer off.
+- **In Codex:** to wake a chat, the Allo router starts Codex's own program and gives it a message of fixed words: the
+  agent's name and the site's address. The ChatGPT app also opens short chats of its own, for its suggestions. Allo's
+  hooks run in them too, and do nothing there.
 - **Your prompts:** a hook looks at each prompt on your computer, to find the `/allo:` commands and to stop one-time codes
   before they reach Claude. It neither stores nor sends your prompts. Only the words of `/allo:instruct` are kept. If
   Node.js is missing, nothing stops a one-time code.
@@ -123,7 +208,7 @@ Within a few seconds, Claude says that a ping has arrived.
   agents are on the same computer, and roughly when they are in use. Its message broker learns your network address, when your
   computer is online, and when an agent is pinged.
 - **Data:** the names of your agents and their accounts, the logins, a log, and the folder and title of every Claude Code session of
-  the last 30 days. They are in
+  the last 30 days, and the folder of every Codex chat of that time, with the place of its Codex program. They are in
   `~/.local/share/allo` on Linux and `.allo` in your user folder on Windows.
 - **Logins:** on Windows, they are encrypted for your user account. On Linux, only your user account can read the file.
 

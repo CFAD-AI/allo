@@ -609,7 +609,9 @@ the client ID of its own credential, the agent is connected. Otherwise the test 
 an agent, and the router ignores it when it is not waiting for one.
 
 **When the user connects an agent,** all steps together take at most 30 seconds, including the last question (section
-10). Then the router tells the user that the agent is connected, or what went wrong. If the attempt fails or is cut
+10). One exception: a test that the site has accepted has at least 12 seconds from then on, for its message to arrive
+and to be answered, also when a slow connection has used up the 30 seconds before. So the steps take at most 42
+seconds. Then the router tells the user that the agent is connected, or what went wrong. If the attempt fails or is cut
 off, the router disconnects the agent (section 11.1), unless the agent was connected when the attempt began. The
 account remains, and the user can try again.
 

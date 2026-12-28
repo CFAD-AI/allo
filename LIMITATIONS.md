@@ -32,6 +32,24 @@ What Allo cannot do, or does only under conditions.
 - One-shot runs, such as `claude -p`, and a Claude started by an agent cannot be agents. In a terminal on Windows, Allo may not
   recognise that an agent has started it.
 
+## In Codex and the ChatGPT desktop app
+
+- **Only a chat that Codex has loaded can be woken.** After the ChatGPT app was closed and opened again, that is the chat on
+  screen, and any other chat once you have opened it. Until then its pings wait in Codex's own queue.
+- **The agent belongs to one chat.** A new chat is not the agent, until you type `/allo:start <name>` in it.
+- **After every update, and whenever a file of the plugin changes, its hooks must be trusted again.** The ChatGPT app says
+  nothing about it, and the terminal program shows "Hook failed". Until then Allo's commands only say what to do, and pings
+  wait.
+- **A `codex` in a terminal that was open during an update goes on refusing the hooks,** also after you have trusted them
+  in the ChatGPT app. Quit it and start it again.
+- **If a chat is closed while its hooks are refused, Allo does not learn of it.** Its agent still counts as in use by that
+  chat, until the chat is opened again or another session takes the agent with `takeover`.
+- **In the terminal program a command begins with `$`.** It refuses a line that begins with `/allo` before Allo sees it.
+- **What is for you alone is shown only where a prompt is stopped.** After `/allo:connect`, the line with the site's own
+  name is left out in Codex.
+- **A sub-agent in Codex cannot use Allo's tools.** It gives its result back to the chat that is the agent.
+- **Not in this version:** Codex's IDE extension, which has no plugins, and its cloud tasks, which run no hooks of a plugin.
+
 ## Safety
 
 - **Programs with your computer login can reach the logins.** That includes an AI that goes looking for them. Claude is told
@@ -64,3 +82,7 @@ What Allo cannot do, or does only under conditions.
 - Two people signed in on one computer at the same time.
 - Many agents at once.
 - Claude Code in a terminal on Windows. Only the automatic tests cover it.
+- Allo in Codex on Windows. Only the automatic tests cover it.
+- Installing and updating Allo in Codex from its address on GitHub. It was tried from a folder on the computer.
+- A ping for a chat in the terminal program `codex` while its window is closed.
+- A chat in the ChatGPT app that is left idle for more than three hours.

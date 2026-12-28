@@ -17,6 +17,12 @@ export const parse = prompt => {
   const m = /^\s*\/allo:([a-z]+)(?:\s+([\s\S]*))?$/i.exec(prompt ?? ''), name = m?.[1].toLowerCase()
   return m && Object.hasOwn(USAGE, name) ? { name, args: (m[2] ?? '').split(/\s+/).filter(Boolean).map((a, i) => i === (name === 'project' ? 0 : 1) && OPTIONS.includes(a.toLowerCase()) ? a.toLowerCase() : a), rest: (m[2] ?? '').replace(/[\s\p{Cc}]+/gu, ' ').trim() } : null
 }
+// Codex: a command may begin with "$", and may have a space where the colon belongs: "$allo start editor new". Without
+// this, such a line gets no answer at all, as in the first real try in Codex's terminal. Only a command's name counts.
+export const fromCodex = prompt => {
+  const t = prompt.replace(/^(\s*)\$(?=[a-z])/i, '$1/'), m = /^(\s*)\/allo\s+([a-z]+)(?=\s|$)/i.exec(t)
+  return m && Object.hasOwn(USAGE, m[2].toLowerCase()) ? `${m[1]}/allo:${m[2]}${t.slice(m[0].length)}` : t
+}
 // Text that may hold a one-time code. Claude Code then stops the prompt, so that the agent never sees it. Also for a
 // mistyped command, as far as it can be recognised: a short text with "/allo:", or that begins like "/allo", "allo:",
 // "/connect" or "connect <site> code". Also with "ping", the name of the commands until version 0.5.4.
@@ -60,7 +66,7 @@ export async function run({ name, args, rest }, me, router) {
         }
         const r = await ask('take', { title, takeover: word === 'takeover' }), a = r.agent
         return { agent: a, text: (r.already ? `This session already is "${a.title}".`
-          : `This session is now "${a.title}"${r.from ? ', taken from the other session, which is told' : ''}.`) + waiting(a) }
+          : `This session is now "${a.title}"${r.from?.codex ? ', taken from the other chat, which is told with its next message' : r.from ? ', taken from the other session, which is told' : ''}.`) + waiting(a) }
       }
       case 'status': {
         if (args.length) return usage
@@ -68,6 +74,8 @@ export async function run({ name, args, rest }, me, router) {
         return { text: [
           agent ? `This session is "${agent.title}" (${agent.id}). Changes waiting: ${agent.waiting}.${agent.waiting && agent.later ? ` It has been woken as often as is allowed within an hour, so they wait until ${words.when(agent.later)}.` : ''}` : 'This session is not an agent.',
           !vault ? refusal({ code: 'no-vault' }) : sites.length ? `Sites:\n${sites.map(words.siteStatus).join('\n')}` : agent ? 'It is not connected to a site. Type /allo:connect <site> to do that.' : '',
+          agent?.chat?.failed ? `Since ${words.when(agent.chat.failed)}, Allo cannot put a ping into the queue of this chat. It goes on trying, at intervals of up to 10 minutes.` : '',
+          agent?.chat?.lost ? `A ping that Allo had put into this chat did not arrive (${words.when(agent.chat.lost)}). Allo has sent it again.` : '',
           others.length ? `${agent ? 'Other agents' : 'Agents'} in this project:\n${others.map(a => line(a, key)).join('\n')}` : '',
           behind ? words.behind : ''
         ].filter(Boolean).join('\n') }

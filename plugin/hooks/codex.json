@@ -1,0 +1,65 @@
+{
+  "description": "Allo: tells its router what happens in a chat, and carries out the /allo: commands.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/session.mjs\" start codex",
+            "commandWindows": "node \"${PLUGIN_ROOT}\\session.mjs\" start codex",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/session.mjs\" prompt codex",
+            "commandWindows": "node \"${PLUGIN_ROOT}\\session.mjs\" prompt codex",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/session.mjs\" idle codex",
+            "commandWindows": "node \"${PLUGIN_ROOT}\\session.mjs\" idle codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/session.mjs\" idle codex",
+            "commandWindows": "node \"${PLUGIN_ROOT}\\session.mjs\" idle codex",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/session.mjs\" end codex",
+            "commandWindows": "node \"${PLUGIN_ROOT}\\session.mjs\" end codex",
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  }
+}

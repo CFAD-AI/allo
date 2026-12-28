@@ -7,6 +7,7 @@ import { Signal, Turn } from './time.mjs'
 import * as web from './web.mjs'
 
 const SECOND = 1000, MINUTE = 60 * SECOND, HOUR = 60 * MINUTE, DAY = 24 * HOUR
+const TEST_OWN = 12 * SECOND               // when the user connects an agent: a test that the site has accepted has this long at least (8)
 const WAITING = 1000, HELD = 1000        // the most items and client IDs that are remembered
 const CANCELLED = { status: -1 }, AGAIN = { again: true }
 const TEST = /^[A-Za-z0-9_-]{22,64}$/, CODE = /^[A-Za-z0-9_-]{22,64}$/
@@ -423,6 +424,7 @@ class Site {
         r = await this.#req(a, 'test', {}, ok)
       }
       if (r.status !== 202) return r
+      if (ok()) a.connecting?.more(TEST_OWN)
       for (const end = Math.min(this.now() + 20 * SECOND, a.connecting ? a.connecting.until - 4 * SECOND : Infinity); this.now() < end;) {
         if (!w.codes.length) { await w.signal.wait(end - this.now()); if (!ok()) return CANCELLED; continue }
         r = await this.#req(a, 'answer', { code: w.codes.shift() }, ok)
@@ -599,7 +601,11 @@ class Site {
     if (!this.conn) this.changed.fire()
     const e = a.episode, ok = () => a.connecting === me && a.episode === e
     return new Promise(done => {
-      const cancel = this.time.later(30 * SECOND, () => me.end({ code: 'time', step: me.step }))
+      const late = () => me.end({ code: 'time', step: me.step })
+      let cancel = this.time.later(30 * SECOND, late)
+      // On a slow connection the steps before the test can use up the 30 seconds. A test that the site has accepted
+      // gets its own time all the same, for its message to arrive and to be answered.
+      me.more = ms => { if (a.connecting !== me || this.now() + ms <= me.until) return; cancel(); me.until = this.now() + ms; cancel = this.time.later(ms, late) }
       me.end = (why, leave = true) => {    // why: null if it is connected
         if (a.connecting !== me) return false
         if (why) why = { ...why, broker: why.refused ? 'refused' : this.ready ? 'slow' : this.why }
@@ -847,7 +853,7 @@ export class Sites {
   #site(url) { if (!this.sites.has(url)) this.sites.set(url, new Site(this, url)); return this.sites.get(url) }
   #agent(key) {
     const a = this.core.mine(key)
-    if (!a) throw new Refused('no-identity', 'This session is not an agent.')
+    if (!a) throw this.core.unheard(key) ? new Refused('no-hooks', 'The hooks of Allo have not run in this chat.') : new Refused('no-identity', 'This session is not an agent.')
     return a
   }
   #address(text) {

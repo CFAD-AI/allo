@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import { createHmac } from 'node:crypto'
 import { signIn } from './broker.mjs'
+import { message, queue } from './codex.mjs'
 import { Core, Refused, emptyState } from './core.mjs'
 import { Kept, writeWhole } from './files.mjs'
 import { VERSION, dataDir, logFile, makeDirs, secret, settingsFile, socketPath, stateFile, vaultFile } from './paths.mjs'
@@ -54,6 +55,15 @@ function pump() {
     if (w.sent) continue
     const due = core.due(key)
     if (due) { const { items, ...words } = due; w.sent = due; w.send({ event: words }) }
+  }
+  for (const c of core.chats()) {          // agents whose chat is in Codex: no watcher waits there
+    const text = message(c)
+    core.queued(c.key, c.id, text)         // first, so that the message is known when it arrives, and no second one follows
+    queue(c.program, c.thread, text).then(r => {
+      if (r.ok || r.unsure) return log(`${c.type} for ${c.id} put into the queue of its chat${r.ok ? '' : ', perhaps: the Codex program did not end in time'}`)
+      core.unqueued(c.key)
+      log(`the Codex program did not take a message for the chat of ${c.id}: ${r.said}`)
+    })
   }
 }
 const own = () => { try { return fs.statSync(socketPath).ino } catch { return null } }

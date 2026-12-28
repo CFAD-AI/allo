@@ -1,36 +1,67 @@
-// What Claude Code runs for one session. Modes: start, prompt, idle, end (short) and watch (waits for a ping).
+// What Claude Code or Codex runs for one session. Modes: start, prompt, idle, end (short) and, in Claude Code only,
+// watch (waits for a ping). Codex's hooks file adds the word "codex".
 import fs from 'node:fs'
+import path from 'node:path'
 import { connect } from './router/client.mjs'
-import { agentWords, parse, run, secret } from './commands.mjs'
+import { agentWords, fromCodex, parse, run, secret } from './commands.mjs'
 import * as words from './words.mjs'
+import { host, named } from './host.mjs'
 import { alive, mark } from './router/program.mjs'
 
 const mode = process.argv[2]
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const input = JSON.parse(fs.readFileSync(0, 'utf8') || '{}')
 const env = process.env
-const pid = +env.CLAUDE_PID || 0
+const pid = host.codex ? 0 : +env.CLAUDE_PID || 0
+
+// Codex: one program runs all chats, in the ChatGPT desktop app too. It shows only that the chats still run, and it is
+// the program that can reach a chat's queue. The app says where it is; otherwise it is the nearest program above this
+// one that is named codex, which only Linux tells so far.
+function codexProgram() {
+  if (env.ALLO_CODEX) return { pid: +env.ALLO_CODEX_PID || 0, file: env.ALLO_CODEX }    // for tests: a script that plays the Codex program
+  let pid = 0, file = env.CODEX_APP_RUNTIME_CLI_PATH
+  if (process.platform === 'linux') for (let p = process.ppid, i = 0; p > 1 && i < 8; i++) {
+    try {
+      const exe = fs.readlinkSync(`/proc/${p}/exe`)
+      if (/^codex/i.test(path.basename(exe))) { pid = p; file ||= exe; break }
+      p = +fs.readFileSync(`/proc/${p}/stat`, 'utf8').replace(/^.*\) /s, '').split(' ')[1]
+    } catch { break }
+  }
+  return { pid, file: file && fs.existsSync(file) ? file : 'codex' }
+}
+const codex = host.codex ? codexProgram() : null
 
 // The desktop app's own session ID survives /clear. A terminal has none, but there the program survives it.
-const desktop = env.CLAUDE_CODE_HOST_SESSION_ID
-const program = pid ? mark(pid, !desktop) : '0'
-const key = desktop || (pid ? `claude-${program}` : `conversation-${input.session_id}`)
+// In Codex a session is a chat, known by its ID: it stays when the chat is opened again, and a new chat has a new one.
+const desktop = !host.codex && env.CLAUDE_CODE_HOST_SESSION_ID
+const program = codex ? (codex.pid ? mark(codex.pid, true) : '0') : pid ? mark(pid, !desktop) : '0'
+const key = codex ? `codex-${input.session_id}` : desktop || (pid ? `claude-${program}` : `conversation-${input.session_id}`)
 // Not the user's own session: a one-shot run (claude -p), which would wait for the watcher and so never end,
 // or a claude started by an agent, which inherits the app's session ID and would act as its parent. Windows does not
 // tell the second: there the router notices it, and refuses.
-const nested = (() => { try { return /(^|\0)CLAUDECODE=/.test(fs.readFileSync(`/proc/${pid}/environ`, 'latin1')) } catch { return false } })()
-const outside = nested || env.CLAUDE_CODE_ENTRYPOINT === 'sdk-cli'
+const nested = !codex && (() => { try { return /(^|\0)CLAUDECODE=/.test(fs.readFileSync(`/proc/${pid}/environ`, 'latin1')) } catch { return false } })()
+// The ChatGPT app opens chats of its own, for suggestions and to guess the user's next message, and runs the hooks in
+// them. They have no transcript file. Such a chat gets no answer at all, whatever its prompt says.
+const helper = !!codex && !(input.session_id && input.transcript_path)
+// A sub-agent in Codex reports with the ID of the chat that started it, and with its own as agent_id. It is not that chat.
+const outside = nested || (codex ? !!(input.agent_id || input.agent_type) : env.CLAUDE_CODE_ENTRYPOINT === 'sdk-cli')
 const cwd = [env.CLAUDE_PROJECT_DIR, input.cwd].find(d => d && fs.existsSync(d))
-const me = { key, conversation: input.session_id, cwd, sessionTitle: input.session_title, title: input.session_title, pid: program }
+const me = { key, conversation: input.session_id, cwd, sessionTitle: input.session_title, title: input.session_title, pid: program, ...(codex && { codex: codex.file }) }
+// In Codex a command can also begin with "$": so the app writes a skill that was picked from its list, and the terminal
+// takes no other form. "$allo start" with a space is understood too.
+if (codex && typeof input.prompt === 'string') input.prompt = fromCodex(input.prompt)
 
 // systemMessage goes to the user only.
 let said = false
-const tell = (event, text, toUser) => (text || toUser) && (said = true) && process.stdout.write(JSON.stringify({ systemMessage: toUser, hookSpecificOutput: { hookEventName: event, additionalContext: text } }))
+const tell = (event, text, toUser) => (text || toUser) && (said = true) && process.stdout.write(JSON.stringify({ systemMessage: named(toUser), hookSpecificOutput: { hookEventName: event, additionalContext: named(text) } }))
 // The prompt is stopped, and only the user sees the answer: for a command that may hold a one-time code, or the number for deleting an account.
 const stopped = (text, toUser) => {        // one answer only, and then this program ends, whatever else is going on
   if (said) return
-  said = true
-  process.stdout.write(JSON.stringify({ decision: 'block', reason: text, systemMessage: toUser, hookSpecificOutput: { hookEventName: 'UserPromptSubmit', suppressOriginalPrompt: true } }), () => process.exit(0))
+  said = true; text = named(text); toUser = named(toUser)
+  // Codex shows the user nothing but the reason, so what is for them alone goes into it. Codex passes a prompt on if
+  // the answer has a field that it does not know, or no reason: so only these two, and never an empty one.
+  process.stdout.write(JSON.stringify(codex ? { decision: 'block', reason: [text, toUser].filter(Boolean).join('\n') || 'Allo has stopped this prompt.' }
+    : { decision: 'block', reason: text, systemMessage: toUser, hookSpecificOutput: { hookEventName: 'UserPromptSubmit', suppressOriginalPrompt: true } }), () => process.exit(0))
 }
 const hidden = input.hook_event_name === 'UserPromptSubmit' && secret(input.prompt)
 if (hidden && mode === 'prompt') {         // it is stopped in any case: Claude Code passes a prompt on if this program fails or takes a minute
@@ -54,8 +85,11 @@ async function start(router) {
 }
 async function prompt(router) {
   const command = parse(input.prompt)
-  let text = '', toUser, r
+  let text = '', toUser, r, up = {}
   if (hidden && !command) return stopped(words.notSent)
+  // Codex reports a chat's start only with its first message, and not at all for a chat that was loaded while the
+  // hooks were not trusted. So a chat is taken up here too, and gets its agent back if that is free.
+  if (codex) up = await router.ask('start', { ...me, source: 'prompt' })
   if (command) {
     const { title, ...who } = me           // for a command, `title` is an agent's title
     r = await run(command, { ...who, unseen: hidden }, router)
@@ -64,9 +98,12 @@ async function prompt(router) {
     text = words.answer(r.text) + agentWords(r)
   }
   // After the command, so that waiting pings are kept back until this turn has ended.
-  const { notice } = await router.ask('prompt', { ...me, command: !!command }).catch(e => { if (!hidden) throw e; stopped(r.text); return {} })
+  // A ping reaches a chat in Codex as a short message that the router has put into its queue. Is this prompt that message?
+  const queued = codex && /^\s*Allo for /.test(input.prompt ?? '') ? input.prompt.trim() : undefined
+  const { notice, ping } = await router.ask('prompt', { ...me, command: !!command, queued }).catch(e => { if (!hidden) throw e; stopped(r.text); return {} })
   if (said) return
-  tell('UserPromptSubmit', [notice && words.taken(notice), text].filter(Boolean).join('\n\n'), toUser)
+  const mine = up.back && !r?.agent ? `${words.intro(up.agent)}\n${words.back(up.agent)}` : up.busy ? words.lost(up.busy) : ''
+  tell('UserPromptSubmit', [notice && words.taken(notice), mine, ping && words.arrived(queued, ping), text].filter(Boolean).join('\n\n'), codex ? undefined : toUser)
 }
 
 async function watch() {
@@ -108,7 +145,7 @@ async function watch() {
 }
 
 const failed = text => hidden ? stopped(text) : tell('UserPromptSubmit', words.answer(text))
-if (outside) {
+if (helper) { /* not the user's chat */ } else if (outside) {
   if (mode === 'prompt' && (hidden || parse(input.prompt))) failed(words.nested)
 } else if (mode === 'watch') await watch()  // if a prompt is stopped, no turn begins, and the watcher that is there goes on
 else {

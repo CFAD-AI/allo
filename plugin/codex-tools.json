@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "allo": {
+      "command": "node",
+      "args": ["./tool.mjs", "codex"],
+      "cwd": ".",
+      "env_vars": ["ALLO_HOME", "XDG_DATA_HOME", "HOME", "USERPROFILE", "SystemRoot", "PATH"]
+    }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "name": "allo",
+  "version": "0.7.0",
+  "description": "Gives a chat a lasting name, connects it to websites that support Allo, and wakes it when something there needs it",
+  "author": {
+    "name": "CFAD.AI",
+    "url": "https://github.com/CFAD-AI"
+  },
+  "homepage": "https://github.com/CFAD-AI/allo",
+  "repository": "https://github.com/CFAD-AI/allo",
+  "license": "MIT",
+  "keywords": [
+    "agents",
+    "notifications",
+    "websites",
+    "mqtt"
+  ],
+  "skills": "./skills/",
+  "hooks": "./hooks/codex.json",
+  "mcpServers": "./codex-tools.json",
+  "interface": {
+    "displayName": "Allo",
+    "shortDescription": "Websites can call a chat back",
+    "longDescription": "Allo gives a chat a lasting name as an agent, connects it to websites that support Allo, and wakes it when something there needs it. After installing and after every update, its hooks must be trusted once, on this page.",
+    "developerName": "CFAD.AI",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://github.com/CFAD-AI/allo"
+  }
+}
